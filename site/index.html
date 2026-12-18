@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>자동배포 테스트</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+           max-width: 40rem; margin: 4rem auto; padding: 0 1.5rem; line-height: 1.7; }
+    h1 { font-size: 1.8rem; margin-bottom: .25rem; }
+    .muted { opacity: .65; }
+    ol li { margin: .4rem 0; }
+    code { background: rgba(127,127,127,.15); padding: .1rem .35rem; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <h1>자동배포가 작동하고 있습니다 🎉</h1>
+  <p class="muted">이 페이지는 GitHub 저장소 <code>my-auto-deploy-site</code>에서 Netlify로 자동 배포되었습니다.</p>
+
+  <h2>작동 방식</h2>
+  <ol>
+    <li><code>site/</code> 폴더의 파일을 고칩니다.</li>
+    <li>GitHub의 <code>main</code> 브랜치에 push합니다.</li>
+    <li>Netlify가 이를 감지해 1~2분 안에 이 사이트를 새로 게시합니다.</li>
+  </ol>
+
+  <p class="muted">버전 1</p>
+</body>
+</html>

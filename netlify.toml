@@ -1,0 +1,4 @@
+# Netlify 배포 설정: site 폴더의 내용을 그대로 게시합니다.
+[build]
+  publish = "site"
+  command = ""
