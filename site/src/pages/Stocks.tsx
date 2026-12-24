@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { ArrowDown, ArrowUp, Plus, Search, Trash2 } from 'lucide-react'
 import { positionSize } from '../lib/calc'
 import { SAMPLE_SEASON, SAMPLE_STOCKS, SIGNALS, type SampleStock, type Signal } from '../lib/sample'
-import { isNumberRecord, money, pct, useStocks, useStored, won, type Stock } from '../lib/store'
+import { isNumberRecord, manwon, money, pct, useStocks, useStored, won, type Stock } from '../lib/store'
 import { Card, Chip, cx, HowTo, inputClass, NumberField, Pills, Primary, SampleNotice, Sheet, Title } from '../ui'
 
 const tone = (n: number) => (n > 0 ? 'text-rise' : n < 0 ? 'text-fall' : 'text-sub')
@@ -158,10 +158,19 @@ function Plan() {
   )
 }
 
+const NumberChip = ({ label, placeholder, value, onChange, on }: { label: string; placeholder: string; value: number; onChange: (n: number) => void; on: boolean }) => (
+  <input aria-label={label} placeholder={placeholder} inputMode="numeric" value={on ? value : ''}
+    onChange={(e) => { const t = e.target.value.replace(/\D/g, '').slice(0, 9); onChange(t ? Number(t) : 0) }}
+    className={cx('h-9 w-28 rounded-full border bg-transparent px-3 text-center text-sm tabular-nums', on && 'border-primary')} />
+)
+
+const RS_STEPS = [0, 50, 70, 80, 90]
 const CAPS = [[0, '전체'], [500, '500억+'], [1000, '1000억+'], [5000, '5000억+'], [10000, '1조+'], [50000, '5조+'], [100000, '10조+']] as const
 type SortKey = 'rs' | 'm1' | 'm3' | 'y1'
 
 export function RS() {
+  const [area, setArea] = useState<'krus' | 'world'>('krus')
+  const [open, setOpen] = useState<SampleStock | null>(null)
   const [q, setQ] = useState('')
   const [min, setMin] = useState(0)
   const [sig, setSig] = useState<Signal | 'all'>('all')
@@ -174,18 +183,24 @@ export function RS() {
     <>
       <Title sub="같은 시장의 다른 종목보다 얼마나 잘 올랐는지 점수로 봅니다."
         action={<HowTo label="RS란?"><p>RS(상대강도)는 최근 수익률을 같은 시장의 종목들과 견주어 매긴 점수입니다. 90점이면 대략 상위 10% 안에 든다는 뜻입니다.</p><p>이미 오른 종목을 찾는 지표일 뿐, 앞으로도 오른다는 보장은 아닙니다.</p></HowTo>}>RS 순위</Title>
+      <Pills label="시장 범위" value={area} onChange={setArea} items={[['krus', '한국·미국만'], ['world', '전 세계']]} />
+      {area === 'world' ? <Card><h2 className="text-lg font-bold">전 세계 순위는 준비 중입니다</h2><p className="mt-1 text-sub">나라별 지수 시세를 연결하면 나라끼리 견준 순위를 보여 드릴 예정입니다.</p></Card> : <>
       <SampleNotice />
+      <Sectors />
       <Card className="mb-5 space-y-5">
         <label className="flex h-11 items-center gap-2 rounded-lg border bg-bg px-3"><Search size={18} aria-hidden className="text-sub" />
           <input aria-label="종목 검색" placeholder="코드 / 종목명" value={q} onChange={(e) => setQ(e.target.value)} className="min-w-0 flex-1 bg-transparent outline-none" /></label>
-        <Filter label="최소 RS 점수">{[0, 50, 70, 80, 90].map((v) => <Chip key={v} on={min === v} onClick={() => setMin(v)}>{v ? `${v}+` : '전체'}</Chip>)}</Filter>
+        <Filter label="최소 RS 점수">{RS_STEPS.map((v) => <Chip key={v} on={min === v} onClick={() => setMin(v)}>{v ? `${v}+` : '전체'}</Chip>)}
+          <NumberChip label="최소 RS 점수 직접 입력" placeholder="숫자 넣기" value={min} onChange={setMin} on={!RS_STEPS.includes(min)} /></Filter>
         <Filter label="신호"><Chip on={sig === 'all'} onClick={() => setSig('all')}>전체</Chip>
           {SIGNALS.map(([k, e, t]) => <Chip key={k} on={sig === k} onClick={() => setSig(k)}><span aria-hidden>{e}</span> {t}</Chip>)}</Filter>
-        <Filter label="시가총액">{CAPS.map(([v, t]) => <Chip key={v} on={cap === v} onClick={() => setCap(v)}>{t}</Chip>)}</Filter>
+        <Filter label="시가총액">{CAPS.map(([v, t]) => <Chip key={v} on={cap === v} onClick={() => setCap(v)}>{t}</Chip>)}
+          <NumberChip label="최소 시가총액 직접 입력 (억원)" placeholder="억원" value={cap} onChange={setCap} on={!CAPS.some(([v]) => v === cap)} /></Filter>
       </Card>
       <h2 aria-live="polite" className="mb-2 text-lg font-bold">{rows.length}개 종목</h2>
-      <Table rows={rows} sort={sort} setSort={setSort} />
-      <Sectors />
+      <Table rows={rows} sort={sort} setSort={setSort} onOpen={setOpen} />
+      {open && <Detail stock={open} onOpen={setOpen} onClose={() => setOpen(null)} />}
+      </>}
     </>
   )
 }
@@ -193,7 +208,24 @@ const Filter = ({ label, children }: { label: string; children: React.ReactNode 
   <div role="group" aria-label={label}><p className="mb-2 text-sm text-sub">{label}</p><div className="flex flex-wrap gap-2">{children}</div></div>
 )
 
-function Table({ rows, sort, setSort }: { rows: SampleStock[]; sort: { key: SortKey; desc: boolean }; setSort: (s: { key: SortKey; desc: boolean }) => void }) {
+/** 원본의 종목 페이지처럼 한 종목의 점수와 수익률, 같은 업종 종목을 모아 보여 준다. */
+function Detail({ stock: s, onOpen, onClose }: { stock: SampleStock; onOpen: (s: SampleStock) => void; onClose: () => void }) {
+  const [stocks, setStocks] = useStocks()
+  const added = stocks.some((x) => x.name === s.name)
+  const peers = SAMPLE_STOCKS.filter((x) => x.sector === s.sector && x.code !== s.code).slice(0, 5)
+  const rows = [['RS 점수 (100점 만점)', String(s.rs), 0], ['업종', s.sector, 0], ['시가총액', manwon(s.cap * 10000), 0], ['1개월', pct(s.m1), s.m1], ['3개월', pct(s.m3), s.m3], ['1년', pct(s.y1), s.y1]] as const
+  return (
+    <Sheet title={`${s.name} (${s.code})`} onClose={onClose}>
+      <p className="mb-3 text-sm text-sub">가상 종목입니다. 실제 시세가 아닙니다.</p>
+      <dl className="divide-y border-y">{rows.map(([k, v, n]) => <div key={k} className="flex justify-between gap-3 py-2.5"><dt className="text-sub">{k}</dt><dd className={cx('font-semibold tabular-nums', n !== 0 && tone(n))}>{v}</dd></div>)}</dl>
+      <h3 className="mb-1 mt-5 font-bold">같은 업종({s.sector})의 다른 종목</h3>
+      <ul className="mb-5">{peers.map((x) => <li key={x.code}><button onClick={() => onOpen(x)} className="flex min-h-11 w-full items-center justify-between text-left"><span className="text-link underline">{x.name}</span><span className="text-sm text-sub">RS {x.rs}</span></button></li>)}</ul>
+      <Primary disabled={added} onClick={() => setStocks((all) => [...all, { ...blank('watch'), id: `${Date.now()}`, name: s.name }])}>{added ? '관심 종목에 담았어요' : '관심 종목에 담기'}</Primary>
+    </Sheet>
+  )
+}
+
+function Table({ rows, sort, setSort, onOpen }: { onOpen: (s: SampleStock) => void; rows: SampleStock[]; sort: { key: SortKey; desc: boolean }; setSort: (s: { key: SortKey; desc: boolean }) => void }) {
   if (!rows.length) return <Card><p className="text-center text-sub">조건에 맞는 종목이 없습니다. 필터를 줄여 보세요.</p></Card>
   return (
     <div className="overflow-x-auto rounded-2xl border bg-card" tabIndex={0} role="region" aria-label="RS 순위 표">
@@ -210,7 +242,7 @@ function Table({ rows, sort, setSort }: { rows: SampleStock[]; sort: { key: Sort
         <tbody className="divide-y">{rows.map((s) => {
           const g = SIGNALS.find(([k]) => k === s.signal)!
           return <tr key={s.code}>
-            <th scope="row" className="sticky left-0 bg-card px-4 py-3 text-left font-semibold">{s.name}<span className="block text-xs font-normal text-sub">{s.sector}</span></th>
+            <th scope="row" className="sticky left-0 bg-card px-4 py-3 text-left font-semibold"><button onClick={() => onOpen(s)} className="text-left"><span className="underline-offset-4 hover:underline">{s.name}</span><span className="block text-xs font-normal text-sub">{s.sector}</span></button></th>
             <td className="px-3 font-bold">{s.rs}</td>
             {[s.m1, s.m3, s.y1].map((v, i) => <td key={i} className={cx('px-3', tone(v))}>{pct(v)}</td>)}
             <td className="whitespace-nowrap px-4 text-left text-sm"><span aria-hidden>{g[1]}</span> {g[2]}</td></tr>
@@ -221,47 +253,75 @@ function Table({ rows, sort, setSort }: { rows: SampleStock[]; sort: { key: Sort
 }
 
 function Sectors() {
-  const rows = useMemo(() => [...new Set(SAMPLE_STOCKS.map((s) => s.sector))].map((name) => {
+  const [least, setLeast] = useState(5)
+  const all = useMemo(() => [...new Set(SAMPLE_STOCKS.map((s) => s.sector))].map((name) => {
     const l = SAMPLE_STOCKS.filter((s) => s.sector === name)
     return { name, n: l.length, rs: l.reduce((a, s) => a + s.rs, 0) / l.length }
   }).sort((a, b) => b.rs - a.rs), [])
+  const rows = all.filter((r) => r.n >= least)
   return (
-    <><h2 className="mb-2 mt-8 text-lg font-bold">업종별 평균 RS</h2>
-      <div className="rounded-2xl border bg-card"><table className="w-full text-right tabular-nums">
+    <section className="mb-6"><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">업종별 평균 RS</h2>
+      <select aria-label="업종에 든 최소 종목 수" value={least} onChange={(e) => setLeast(Number(e.target.value))} className="h-10 rounded-full border bg-card px-3 text-sm">
+        {[1, 5, 10].map((n) => <option key={n} value={n}>종목 {n}개 이상</option>)}</select></div>
+      {!rows.length && <Card><p className="text-center text-sub">종목이 {least}개 이상인 업종이 없습니다.</p></Card>}
+      {rows.length > 0 && <div className="rounded-2xl border bg-card"><table className="w-full text-right tabular-nums">
         <thead className="text-sm text-sub"><tr><th scope="col" className="px-4 py-3 text-left">업종</th><th scope="col" className="px-4">종목 수</th><th scope="col" className="px-4">평균 RS</th></tr></thead>
         <tbody>{rows.map((r) => <tr key={r.name} className="border-t"><th scope="row" className="px-4 py-3 text-left font-medium">{r.name}</th><td className="px-4 text-sub">{r.n}</td>
-          <td className={cx('px-4', r.rs >= 60 ? 'text-rise' : r.rs < 40 ? 'text-fall' : '')}>{r.rs.toFixed(1)}</td></tr>)}</tbody></table></div></>
+          <td className={cx('px-4', r.rs >= 60 ? 'text-rise' : r.rs < 40 ? 'text-fall' : '')}>{r.rs.toFixed(1)}</td></tr>)}</tbody></table></div>}</section>
   )
 }
 
-const day = (offset: number) => { const d = new Date(); d.setDate(d.getDate() + offset); return `${d.getMonth() + 1}/${d.getDate()}` }
+type Trade = { name: string; buy: string; sell: string }
+const isTrades = (v: unknown) => Array.isArray(v) && v.every((t: Trade) => t && [t.name, t.buy, t.sell].every((x) => typeof x === 'string'))
+/** 기기 시간대의 날짜를 YYYY-MM-DD로 적는다. */
+const dateAfter = (offset: number) => {
+  const d = new Date(); d.setDate(d.getDate() + offset)
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')
+}
+const short = (iso: string) => { const [, m, d] = iso.split('-'); return `${Number(m)}/${Number(d)}` }
+const daysTo = (iso: string) => Math.round((Date.parse(iso) - Date.parse(dateAfter(0))) / 86_400_000)
+const status = (t: Trade) => {
+  const b = daysTo(t.buy), s = daysTo(t.sell)
+  return b > 0 ? `${b}일 뒤 사는 날` : b === 0 ? '오늘 사는 날' : s > 0 ? `${s}일 뒤 파는 날` : s === 0 ? '오늘 파는 날' : '끝남'
+}
 
 export function Season() {
-  const [stocks, setStocks] = useStocks()
+  const [view, setView] = useState<'soon' | 'stock'>('soon')
+  const [trades, setTrades] = useStored<Trade[]>('note_season', [], isTrades)
   return (
     <>
       <Title sub="해마다 비슷한 시기에 올랐던 종목을 날짜 순으로 봅니다."
         action={<HowTo><p>과거 여러 해 동안 같은 날짜에 사고팔았을 때 몇 번 올랐는지 세는 방법입니다.</p><p>수많은 종목과 날짜를 뒤지면 우연히 잘 맞은 조합도 나옵니다. 과거 성적만 믿고 사지 않으시기를 권합니다.</p></HowTo>}>계절성</Title>
-      <SampleNotice />
-      <Card>
-        <h2 className="mb-2 text-lg font-bold">곧 살 날이 오는 종목</h2>
-        <ul className="divide-y">{SAMPLE_SEASON.map((s) => {
-          const added = stocks.some((x) => x.name === s.name)
-          return (
-            <li key={s.name} className="py-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0"><p className="font-bold">{s.name}</p><p className="text-sm text-sub">{day(s.inDays)} 사기 → {day(s.inDays + s.hold)} 팔기</p></div>
-                <span className="shrink-0 rounded-md bg-inset px-2.5 py-1 text-sm font-bold">{s.inDays}일 뒤</span>
-              </div>
-              <div className="mt-2 flex items-center justify-between gap-3">
-                <p><b>10번 중 {s.wins}번 오름</b> <span className="text-sm text-sub">평균 {pct(s.avg)}</span></p>
-                <button disabled={added} onClick={() => setStocks((all) => [...all, { ...blank('watch'), id: `${Date.now()}`, name: s.name }])}
-                  className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-full bg-pill px-4 text-sm font-bold text-pill-fg disabled:opacity-50">
-                  {added ? '담았어요' : <><Plus size={16} aria-hidden />관심에 담기</>}</button>
-              </div>
-            </li>)
-        })}</ul>
-      </Card>
+      <Pills label="계절성 화면" value={view} onChange={setView} items={[['soon', '다가오는 신호'], ['stock', '종목 분석']]} />
+      {view === 'stock' ? <Card><h2 className="text-lg font-bold">종목 분석은 준비 중입니다</h2><p className="mt-1 text-sub">실제 시세를 연결하면 한 종목이 몇 월에 올랐는지 달별로 보여 드릴 예정입니다.</p></Card> : <>
+        <SampleNotice />
+        <Card className="mb-4">
+          <h2 className="text-lg font-bold">내 계절성 연습</h2>
+          {trades.length === 0 ? <p className="mt-2 text-sub">아래에서 [살래요]를 누르면 사는 날과 파는 날까지 남은 날짜를 여기서 세어 드립니다. 실제 주문은 나가지 않습니다.</p>
+            : <ul className="mt-2 divide-y">{trades.map((t) => <li key={t.name} className="flex items-center justify-between gap-3 py-3">
+              <div className="min-w-0"><p className="font-bold">{t.name}</p><p className="text-sm text-sub">{short(t.buy)} 사기 → {short(t.sell)} 팔기</p></div>
+              <span className="flex shrink-0 items-center gap-1 text-sm font-bold">{status(t)}
+                <button aria-label={`${t.name} 연습 빼기`} onClick={() => setTrades((all) => all.filter((x) => x.name !== t.name))} className="grid size-10 place-items-center text-sub hover:text-rise"><Trash2 size={18} /></button></span></li>)}</ul>}
+        </Card>
+        <Card>
+          <h2 className="mb-2 text-lg font-bold">곧 살 날이 오는 종목</h2>
+          <ul className="divide-y">{SAMPLE_SEASON.map((s) => {
+            const added = trades.some((x) => x.name === s.name), buy = dateAfter(s.inDays), sell = dateAfter(s.inDays + s.hold)
+            return (
+              <li key={s.name} className="py-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0"><p className="font-bold">{s.name}</p><p className="text-sm text-sub">{short(buy)} 사기 → {short(sell)} 팔기</p></div>
+                  <span className="shrink-0 rounded-md bg-inset px-2.5 py-1 text-sm font-bold">{s.inDays}일 뒤</span>
+                </div>
+                <div className="mt-2 flex items-center justify-between gap-3">
+                  <p><b>10번 중 {s.wins}번 오름</b> <span className="whitespace-nowrap text-sm text-sub">평균 {pct(s.avg)}</span></p>
+                  <button disabled={added} onClick={() => setTrades((all) => [...all, { name: s.name, buy, sell }])}
+                    className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-full bg-pill px-4 text-sm font-bold text-pill-fg disabled:opacity-50">
+                    {added ? '담았어요' : <><Plus size={16} aria-hidden />살래요</>}</button>
+                </div>
+              </li>)
+          })}</ul>
+        </Card></>}
     </>
   )
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { Bitcoin, ChartLine, ChartPie, CircleQuestionMark, Moon, Search, Sun } from 'lucide-react'
 import { BRAND } from './brand'
 import { useStocks } from './lib/store'
@@ -6,11 +6,11 @@ import { Card, cx, inputClass, Sheet } from './ui'
 import { Ideas, MyStocks, RS, Season } from './pages/Stocks'
 import { Retire, Today } from './pages/Allocation'
 
-type Tab = { id: string; name: string; soon?: string }
+type Tab = { id: string; name: string; soon?: string; group?: string }
 const SECTIONS = [
   { id: 'stocks', name: '개별주', Icon: ChartLine, tabs: [
     { id: 'mine', name: '내 종목' }, { id: 'ideas', name: '베스트 매수' },
-    { id: 'market', name: '시황', soon: '시장 전체의 오름세와 내림세를 히트맵으로 보여 드릴 예정입니다. 실제 시세가 필요합니다.' },
+    { id: 'market', name: '시황', group: '직접 조사', soon: '시장 전체의 오름세와 내림세를 히트맵으로 보여 드릴 예정입니다. 실제 시세가 필요합니다.' },
     { id: 'rs', name: 'RS' },
     { id: 'chart', name: '차트', soon: '종목별 가격 차트와 이동평균선을 보여 드릴 예정입니다. 실제 시세가 필요합니다.' },
     { id: 'season', name: '계절성' },
@@ -82,8 +82,10 @@ export default function App() {
         </div>
         <nav aria-label={`${section.name} 메뉴`} className="no-scrollbar relative mx-auto flex max-w-5xl overflow-x-auto border-t px-2">
           {section.tabs.map((t: Tab) => (
-            <a key={t.id} ref={t.id === tab.id ? current : undefined} href={`#/${section.id}/${t.id}`} aria-current={t.id === tab.id ? 'page' : undefined}
-              className={cx('whitespace-nowrap border-b-2 px-4 py-3.5 font-semibold', t.id === tab.id ? 'border-fg' : 'border-transparent text-sub hover:text-fg')}>{t.name}</a>))}
+            <Fragment key={t.id}>
+            {t.group && <span className="my-2 ml-1 flex items-center gap-1.5 whitespace-nowrap border-l pl-4 pr-1 text-sm font-semibold text-sub"><Search size={15} aria-hidden />{t.group}</span>}
+            <a ref={t.id === tab.id ? current : undefined} href={`#/${section.id}/${t.id}`} aria-current={t.id === tab.id ? 'page' : undefined}
+              className={cx('whitespace-nowrap border-b-2 px-4 py-3.5 font-semibold', t.id === tab.id ? 'border-fg' : 'border-transparent text-sub hover:text-fg')}>{t.name}</a></Fragment>))}
         </nav>
       </header>
 

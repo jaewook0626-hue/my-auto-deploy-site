@@ -2,12 +2,22 @@ import { useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { DEFAULT_STRESS, mixForLimit, simulateRetirement, stressLoss, type RetireInput } from '../lib/calc'
 import { isNumberRecord, manwon, useStored } from '../lib/store'
-import { Card, HowTo, NumberField, Primary, Title } from '../ui'
+import { Card, HowTo, NumberField, Pills, Primary, Title } from '../ui'
 
 const TYPES = [['안전형', 10], ['보수형', 15], ['균형형', 20], ['공격형', 30]] as const
 const PARTS = [['stock', '주식', '--series-1'], ['bond', '채권', '--series-2'], ['cash', '현금', '--series-3']] as const
 
 export function Today() {
+  const [view, setView] = useState<'mine' | 'dynamic'>('mine')
+  return (
+    <>
+      <Pills label="자산배분 화면" value={view} onChange={setView} items={[['mine', '내 자산배분'], ['dynamic', '고급 · 동적자산배분 신호']]} />
+      {view === 'mine' ? <Wizard /> : <Card><h2 className="text-lg font-bold">동적자산배분 신호는 준비 중입니다</h2><p className="mt-1 text-sub">실제 시세를 연결하면 전략별 이번 달 비중을 보여 드릴 예정입니다.</p></Card>}
+    </>
+  )
+}
+
+function Wizard() {
   const [step, setStep] = useState(1)
   const [saved, setSaved] = useStored('note_alloc', { limit: 20, amount: 1000, ...DEFAULT_STRESS }, isNumberRecord(['limit', 'amount', 'stock', 'bond']))
   const mix = mixForLimit(saved.limit, saved)
@@ -26,7 +36,7 @@ export function Today() {
         <div className="grid grid-cols-2 gap-3">{TYPES.map(([name, limit]) => (
           <button key={name} onClick={() => { set({ limit }); setStep(2) }} className="rounded-2xl border-2 p-4 text-left hover:border-primary">
             <span className="flex items-center gap-1 text-lg font-bold">{name}<ChevronRight size={16} aria-hidden className="text-sub" /></span>
-            <span className="text-sm text-sub">손실 −{limit}%까지</span>
+            <span className="text-sm text-sub">MDD −{limit}%까지</span>
           </button>))}</div>
         <details className="mt-4"><summary className="min-h-10 py-2 text-sub">직접 정하기</summary>
           <div className="mt-2 space-y-3"><NumberField label="견딜 수 있는 손실" unit="%" min={1} max={100} value={saved.limit} onChange={(limit) => set({ limit })} />
