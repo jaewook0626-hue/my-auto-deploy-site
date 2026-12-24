@@ -1,0 +1,39 @@
+@import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --bg: #f2f4f6; --card: #ffffff; --bar: #ffffff; --inset: #ebecf0;
+  --fg: #191f28; --sub: #5f6a78; --line: #dfe3e8;
+  --pill: #191f28; --pill-fg: #ffffff;
+  --link: #1f66d6; --rise: #d11a2f; --fall: #1f66d6;
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894;
+}
+.dark {
+  color-scheme: dark;
+  --bg: #0d0e11; --card: #16181d; --bar: #16181d; --inset: #29292e;
+  --fg: #ececee; --sub: #a3a3ad; --line: #35353b;
+  --pill: #ececee; --pill-fg: #181c25;
+  --link: #6ba6ff; --rise: #ff6b6b; --fall: #5aa5f5;
+  --series-1: #338ced; --series-2: #e76624; --series-3: #00a888;
+}
+
+@theme inline {
+  --font-sans: 'Pretendard Variable', Pretendard, system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  --color-bg: var(--bg); --color-card: var(--card); --color-bar: var(--bar); --color-inset: var(--inset);
+  --color-fg: var(--fg); --color-sub: var(--sub); --color-line: var(--line);
+  --color-pill: var(--pill); --color-pill-fg: var(--pill-fg);
+  --color-primary: #2a6fe0; --color-link: var(--link); --color-rise: var(--rise); --color-fall: var(--fall);
+}
+
+@layer base {
+  * { border-color: var(--line); }
+  body { background: var(--bg); color: var(--fg); word-break: keep-all; overflow-wrap: anywhere; }
+  button, summary, select { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+}
+@utility no-scrollbar { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

@@ -1,4 +1,7 @@
-# Netlify 배포 설정: site 폴더의 내용을 그대로 게시합니다.
+# Netlify 배포 설정: site 폴더의 앱을 빌드해 dist 폴더를 게시합니다.
 [build]
-  publish = "site"
-  command = ""
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
